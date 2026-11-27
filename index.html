@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
 <title>Blockade</title>
-<meta name="description" content="지나간 자리에 벽을 남기며 상대를 가두는 2인 대결 게임" />
+<meta name="description" content="말을 움직이거나 벽을 세워 상대의 길을 막는 2인 보드 게임" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;500;700;800&family=Noto+Sans+KR:wght@300;500;700&display=swap" rel="stylesheet" />
 <style>
@@ -14,399 +14,428 @@
     --muted: rgba(244, 241, 234, 0.6);
     --p1: #ffc76b;
     --p2: #5fd4ff;
-    --glass: rgba(14, 18, 24, 0.72);
+    --glass: rgba(14, 18, 24, 0.78);
     --glass-b: rgba(255, 255, 255, 0.14);
   }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   html, body { width: 100%; height: 100%; overflow: hidden; background: var(--bg); color: var(--text);
     font-family: 'Inter', 'Noto Sans KR', system-ui, sans-serif; -webkit-user-select: none; user-select: none; touch-action: none; }
-  #wrap { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 16px; gap: 12px; }
-  #hud { display: flex; align-items: center; justify-content: space-between; gap: 16px; font-weight: 700; }
-  .score { display: flex; align-items: center; gap: 10px; font-size: clamp(15px, 2.2vw, 20px); }
-  .score b { font-size: clamp(26px, 4vw, 40px); font-weight: 800; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
-  .s1 { color: var(--p1); } .s2 { color: var(--p2); flex-direction: row-reverse; }
-  #mid { font-size: 12px; color: var(--muted); font-weight: 500; text-align: center; letter-spacing: .08em; text-transform: uppercase; }
-  #mid span { display: block; font-size: 15px; color: var(--text); font-variant-numeric: tabular-nums; letter-spacing: 0; text-transform: none; }
-  canvas { display: block; border-radius: 10px; box-shadow: 0 0 0 1px rgba(255,255,255,0.08), 0 20px 60px rgba(0,0,0,.6); }
+  #wrap { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 12px 16px; gap: 10px; }
+  .panel { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-weight: 700; font-size: 15px;
+    padding: 8px 12px; border-radius: 12px; border: 1px solid transparent; transition: border-color .25s, background .25s; }
+  .panel.turn { background: rgba(255,255,255,0.05); }
+  #pTop.turn { border-color: rgba(95,212,255,0.5); } #pBot.turn { border-color: rgba(255,199,107,0.5); }
+  .who { display: flex; align-items: center; gap: 8px; }
+  .dot { width: 14px; height: 14px; border-radius: 50%; }
+  #pTop .dot { background: var(--p2); box-shadow: 0 0 10px var(--p2); } #pBot .dot { background: var(--p1); box-shadow: 0 0 10px var(--p1); }
+  .walls { display: flex; gap: 3px; align-items: center; }
+  .walls i { width: 5px; height: 18px; border-radius: 2px; background: currentColor; }
+  .walls i.used { opacity: 0.15; }
+  #pTop .walls { color: var(--p2); } #pBot .walls { color: var(--p1); }
+  .walls span { margin-left: 6px; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  canvas { display: block; touch-action: none; cursor: pointer; }
+  #status { font-size: 13px; color: var(--muted); text-align: center; min-height: 18px; }
+  #ctl { display: flex; gap: 8px; }
 
   #overlay { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; padding: 16px;
     background: rgba(5,7,10,0.55); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); z-index: 5; transition: opacity .3s; }
   #overlay.hide { opacity: 0; pointer-events: none; }
-  .card { width: min(520px, 100%); background: var(--glass); border: 1px solid var(--glass-b); border-radius: 18px; padding: 30px 28px; text-align: center; }
+  .card { width: min(520px, 100%); max-height: 100%; overflow: auto; background: var(--glass); border: 1px solid var(--glass-b); border-radius: 18px; padding: 28px 26px; text-align: center; }
   .card h1 { font-weight: 800; font-size: clamp(40px, 9vw, 64px); letter-spacing: -0.045em; line-height: 0.95; }
   .card h1 i { font-style: normal; color: var(--p1); } .card h1 u { text-decoration: none; color: var(--p2); }
   .card h2 { font-weight: 800; font-size: clamp(28px, 6vw, 40px); letter-spacing: -0.03em; }
   .card p { margin-top: 12px; color: var(--muted); font-size: 14px; line-height: 1.7; font-weight: 300; }
-  .row { margin-top: 18px; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+  .card ul { margin: 14px auto 0; max-width: 400px; text-align: left; color: var(--muted); font-size: 13px; line-height: 1.7; padding-left: 18px; font-weight: 300; }
+  .row { margin-top: 10px; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
   .label { margin-top: 18px; font-size: 12px; color: var(--muted); letter-spacing: .08em; text-transform: uppercase; }
-  button { padding: 10px 18px; border-radius: 999px; border: 1px solid var(--glass-b); background: rgba(255,255,255,0.07); color: var(--text);
+  button { padding: 9px 16px; border-radius: 999px; border: 1px solid var(--glass-b); background: rgba(255,255,255,0.07); color: var(--text);
     font: 500 14px 'Noto Sans KR', sans-serif; cursor: pointer; transition: background .2s, border-color .2s; }
   button:hover { background: rgba(255,255,255,0.16); }
+  button:disabled { opacity: .35; cursor: default; }
   button.on { border-color: var(--p1); background: rgba(255,199,107,0.16); color: var(--p1); }
-  button.go { margin-top: 24px; padding: 14px 40px; font-weight: 700; font-size: 16px; background: rgba(255,255,255,0.14); border-color: rgba(255,255,255,0.35); }
-  .keys { margin-top: 18px; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; font-size: 13px; color: var(--muted); }
-  .keys div { padding: 10px; border-radius: 10px; background: rgba(255,255,255,0.04); }
-  .keys b { display: block; margin-bottom: 4px; font-weight: 700; }
-  kbd { font-family: inherit; padding: 1px 6px; border-radius: 5px; border: 1px solid var(--glass-b); color: var(--text); font-size: 12px; }
+  button.go { margin-top: 22px; padding: 14px 40px; font-weight: 700; font-size: 16px; background: rgba(255,255,255,0.14); border-color: rgba(255,255,255,0.35); }
 </style>
 </head>
 <body>
 <div id="wrap">
-  <div id="hud">
-    <div class="score s1"><b id="sc1">0</b><span id="n1">P1</span></div>
-    <div id="mid">라운드<span id="round">1</span></div>
-    <div class="score s2"><b id="sc2">0</b><span id="n2">CPU</span></div>
-  </div>
+  <div class="panel" id="pTop"><div class="who"><div class="dot"></div><span id="nTop">CPU</span></div><div class="walls" id="wTop"></div></div>
   <canvas id="c"></canvas>
+  <div class="panel" id="pBot"><div class="who"><div class="dot"></div><span id="nBot">나</span></div><div class="walls" id="wBot"></div></div>
+  <div id="status"></div>
+  <div id="ctl"><button id="undo">↶ 되돌리기</button><button id="restart">새 게임</button><button id="menuBtn">메뉴</button></div>
 </div>
 
-<div id="overlay">
-  <div class="card" id="card"></div>
-</div>
+<div id="overlay"><div class="card" id="card"></div></div>
 
 <script>
 (() => {
   'use strict';
-  const COLS = 64, ROWS = 40, WIN = 5;
-  const DIRS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
-  const C1 = '#ffc76b', C2 = '#5fd4ff';
-
-  const cvs = document.getElementById('c');
-  const ctx = cvs.getContext('2d');
-  const overlay = document.getElementById('overlay');
-  const card = document.getElementById('card');
+  const N = 9, W = N - 1, WALLS = 10;
+  const COL = ['#ffc76b', '#5fd4ff'];
+  const GOAL = [0, N - 1];               // player 0 (bottom) goes up, player 1 (top) goes down
   const $ = id => document.getElementById(id);
+  const cvs = $('c'), ctx = cvs.getContext('2d');
 
-  let cell = 12;
-  const opts = { mode: 'cpu', level: 'normal' };
-  try { Object.assign(opts, JSON.parse(localStorage.getItem('blockade-opts') || '{}')); } catch (e) {}
+  const opts = { mode: 'cpu', level: 'normal', first: 'me' };
+  try { Object.assign(opts, JSON.parse(localStorage.getItem('blockade-board-opts') || '{}')); } catch (e) {}
 
-  let grid, players, state = 'menu', score = [0, 0], round = 1, tickMs, acc = 0, last = 0, elapsed = 0, flash = 0;
+  // ---------------- rules ----------------
+  // H[r*W+c]: horizontal wall under row r, covering columns c and c+1.
+  // V[r*W+c]: vertical wall right of column c, covering rows r and r+1.
+  function newState() {
+    return { pos: [[N - 1, 4], [0, 4]], walls: [WALLS, WALLS], H: new Uint8Array(W * W), V: new Uint8Array(W * W), turn: 0, list: [] };
+  }
+  function clone(s) {
+    return { pos: [s.pos[0].slice(), s.pos[1].slice()], walls: s.walls.slice(), H: s.H.slice(), V: s.V.slice(), turn: s.turn, list: s.list.slice() };
+  }
+  const h = (s, r, c) => r >= 0 && c >= 0 && r < W && c < W && s.H[r * W + c] > 0;
+  const v = (s, r, c) => r >= 0 && c >= 0 && r < W && c < W && s.V[r * W + c] > 0;
+  const inB = (r, c) => r >= 0 && c >= 0 && r < N && c < N;
+  const STEPS = [[-1, 0], [1, 0], [0, -1], [0, 1]];
 
-  // ---------- layout ----------
-  function resize() {
-    const hudH = 70;
-    const w = window.innerWidth - 32, h = window.innerHeight - 32 - hudH;
-    cell = Math.max(5, Math.floor(Math.min(w / COLS, h / ROWS)));
-    const dpr = window.devicePixelRatio || 1;
-    cvs.style.width = cell * COLS + 'px';
-    cvs.style.height = cell * ROWS + 'px';
-    cvs.width = cell * COLS * dpr;
-    cvs.height = cell * ROWS * dpr;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    $('hud').style.width = cell * COLS + 'px';
-    draw();
+  function open(s, r, c, dr, dc) {
+    if (!inB(r + dr, c + dc)) return false;
+    if (dr === 1) return !(h(s, r, c) || h(s, r, c - 1));
+    if (dr === -1) return !(h(s, r - 1, c) || h(s, r - 1, c - 1));
+    if (dc === 1) return !(v(s, r, c) || v(s, r - 1, c));
+    return !(v(s, r, c - 1) || v(s, r - 1, c - 1));
   }
 
-  // ---------- sound ----------
+  // shortest path to the goal row (pawns ignored)
+  const prev = new Int16Array(N * N);
+  function route(s, p, wantPath) {
+    const [sr, sc] = s.pos[p], goal = GOAL[p];
+    prev.fill(-2);
+    const q = [sr * N + sc]; prev[q[0]] = -1;
+    for (let i = 0; i < q.length; i++) {
+      const k = q[i], r = (k / N) | 0, c = k % N;
+      if (r === goal) {
+        const path = []; for (let x = k; x !== -1; x = prev[x]) path.push(x);
+        return { d: path.length - 1, path: wantPath ? path.reverse() : null };
+      }
+      for (const [dr, dc] of STEPS) {
+        if (!open(s, r, c, dr, dc)) continue;
+        const j = (r + dr) * N + c + dc;
+        if (prev[j] === -2) { prev[j] = k; q.push(j); }
+      }
+    }
+    return { d: Infinity, path: [] };
+  }
+  const D = (s, p) => route(s, p, false).d;
+
+  function legalMoves(s, p) {
+    const [r, c] = s.pos[p], [or, oc] = s.pos[1 - p], out = [];
+    for (const [dr, dc] of STEPS) {
+      if (!open(s, r, c, dr, dc)) continue;
+      const nr = r + dr, nc = c + dc;
+      if (nr !== or || nc !== oc) { out.push([nr, nc]); continue; }
+      // opponent adjacent: jump straight over, or step diagonally if blocked behind
+      if (open(s, nr, nc, dr, dc)) out.push([nr + dr, nc + dc]);
+      else for (const [sr, sc] of dr ? [[0, -1], [0, 1]] : [[-1, 0], [1, 0]])
+        if (open(s, nr, nc, sr, sc)) out.push([nr + sr, nc + sc]);
+    }
+    return out;
+  }
+
+  function wallFits(s, r, c, o) {
+    if (r < 0 || c < 0 || r >= W || c >= W) return false;
+    const k = r * W + c;
+    if (s.H[k] || s.V[k]) return false;
+    if (o === 'h') return !(h(s, r, c - 1) || h(s, r, c + 1));
+    return !(v(s, r - 1, c) || v(s, r + 1, c));
+  }
+  function wallOk(s, p, r, c, o) {
+    if (s.walls[p] <= 0 || !wallFits(s, r, c, o)) return false;
+    const A = o === 'h' ? s.H : s.V, k = r * W + c;
+    A[k] = 1;
+    const ok = D(s, 0) < Infinity && D(s, 1) < Infinity;
+    A[k] = 0;
+    return ok;
+  }
+
+  function apply(s, a) {
+    const p = s.turn;
+    if (a.t === 'm') s.pos[p] = [a.r, a.c];
+    else { (a.o === 'h' ? s.H : s.V)[a.r * W + a.c] = p + 1; s.walls[p]--; s.list.push({ r: a.r, c: a.c, o: a.o, p }); }
+    s.turn = 1 - p;
+    return s;
+  }
+  const winner = s => s.pos[0][0] === GOAL[0] ? 0 : s.pos[1][0] === GOAL[1] ? 1 : -1;
+
+  // ---------------- CPU ----------------
+  // walls worth considering: ones that cut the opponent's shortest path
+  function candidateWalls(s, p) {
+    if (s.walls[p] <= 0) return [];
+    const o = 1 - p, { path } = route(s, o, true), seen = new Set(), out = [];
+    const add = (r, c, or) => { const key = or + r + ',' + c; if (seen.has(key)) return; seen.add(key); if (wallOk(s, p, r, c, or)) out.push({ t: 'w', r, c, o: or }); };
+    for (let i = 0; i + 1 < path.length && i < 6; i++) {
+      const a = path[i], b = path[i + 1], r = (a / N) | 0, c = a % N, r2 = (b / N) | 0, c2 = b % N;
+      if (r2 !== r) { const rr = Math.min(r, r2); add(rr, c, 'h'); add(rr, c - 1, 'h'); }
+      else { const cc = Math.min(c, c2); add(r, cc, 'v'); add(r - 1, cc, 'v'); }
+    }
+    return out;
+  }
+  function actions(s, p) {
+    return legalMoves(s, p).map(([r, c]) => ({ t: 'm', r, c })).concat(candidateWalls(s, p));
+  }
+  function evalFor(s, p) {
+    const w = winner(s);
+    if (w === p) return 1000; if (w === 1 - p) return -1000;
+    const dm = D(s, p), dop = D(s, 1 - p);
+    return (dop - dm) + 0.12 * (s.walls[p] - s.walls[1 - p]) + (s.turn === p ? 0.5 : 0);
+  }
+
+  function cpuChoose(s) {
+    const p = s.turn, lvl = opts.level;
+    if (lvl === 'easy') {
+      const walls = candidateWalls(s, p);
+      if (walls.length && Math.random() < 0.18) return walls[(Math.random() * walls.length) | 0];
+      const moves = legalMoves(s, p).map(([r, c]) => ({ t: 'm', r, c }));
+      if (Math.random() < 0.15) return moves[(Math.random() * moves.length) | 0];
+      return moves.sort((a, b) => D(apply(clone(s), a), p) - D(apply(clone(s), b), p))[0];
+    }
+    let best = null, bestV = -Infinity;
+    for (const a of actions(s, p)) {
+      const s1 = apply(clone(s), a);
+      let val;
+      if (winner(s1) === p) val = 1e4;
+      else if (lvl === 'hard') {
+        // assume the opponent answers with their best reply
+        val = Infinity;
+        for (const b of actions(s1, 1 - p)) {
+          const v2 = evalFor(apply(clone(s1), b), p);
+          if (v2 < val) val = v2;
+          if (val <= bestV) break;
+        }
+      } else val = evalFor(s1, p) + Math.random() * 0.6;
+      val += Math.random() * 0.05;
+      if (val > bestV) { bestV = val; best = a; }
+    }
+    return best;
+  }
+
+  // ---------------- game flow ----------------
+  let st = newState(), history = [], over = false, busy = false, hover = null, anim = null;
+  const human = p => opts.mode === 'pvp' || p === 0;
+  const names = () => opts.mode === 'cpu' ? ['나', 'CPU'] : ['P1', 'P2'];
+
+  function startGame() {
+    st = newState(); history = []; over = false; hover = null; anim = null; busy = false;
+    if (opts.mode === 'cpu' && opts.first === 'cpu') st.turn = 1;
+    hideCard(); refresh(); maybeCpu();
+  }
+
+  function act(a, fromCpu) {
+    if (over) return;
+    if (!fromCpu) history.push(clone(st));
+    const p = st.turn, from = st.pos[p].slice();
+    apply(st, a);
+    if (a.t === 'm') { anim = { p, from, to: [a.r, a.c], t0: performance.now() }; beep(520 + p * 140, 0.07, 'triangle', 0.07); }
+    else beep(160, 0.12, 'square', 0.05, -60);
+    hover = null;
+    const w = winner(st);
+    if (w >= 0) { over = true; refresh(); setTimeout(() => showWin(w), 450); return; }
+    refresh(); maybeCpu();
+  }
+
+  let cpuTimer = null;
+  function maybeCpu() {
+    if (over || human(st.turn)) return;
+    busy = true; refresh();
+    clearTimeout(cpuTimer);
+    cpuTimer = setTimeout(() => {
+      const a = cpuChoose(st);
+      busy = false;
+      if (a) act(a, true);
+    }, 380);
+  }
+
+  function undo() {
+    if (busy || !history.length) return;
+    st = history.pop(); over = false; hover = null; anim = null; refresh();
+  }
+
+  function refresh() {
+    const n = names();
+    $('nBot').textContent = n[0]; $('nTop').textContent = n[1];
+    for (const [id, p] of [['wBot', 0], ['wTop', 1]])
+      $(id).innerHTML = Array.from({ length: WALLS }, (_, i) => `<i class="${i < st.walls[p] ? '' : 'used'}"></i>`).join('') + `<span>${st.walls[p]}</span>`;
+    $('pBot').classList.toggle('turn', !over && st.turn === 0);
+    $('pTop').classList.toggle('turn', !over && st.turn === 1);
+    $('undo').disabled = busy || !history.length;
+    $('status').textContent = over ? '' : busy ? 'CPU가 생각 중…' :
+      `${names()[st.turn]} 차례 · 칸을 눌러 이동, 칸 사이 홈을 눌러 벽 설치` + (st.walls[st.turn] ? '' : ' (벽 없음)');
+  }
+
+  // ---------------- sound ----------------
   let ac = null;
-  function beep(freq, dur, type = 'square', vol = 0.06, slide = 0) {
+  function beep(freq, dur, type, vol, slide = 0) {
     try {
       ac = ac || new (window.AudioContext || window.webkitAudioContext)();
       const t = ac.currentTime, o = ac.createOscillator(), g = ac.createGain();
       o.type = type; o.frequency.setValueAtTime(freq, t);
-      if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(30, freq + slide), t + dur);
+      if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(40, freq + slide), t + dur);
       g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
       o.connect(g).connect(ac.destination); o.start(t); o.stop(t + dur);
     } catch (e) {}
   }
 
-  // ---------- game setup ----------
-  function newRound() {
-    grid = new Uint8Array(COLS * ROWS);
-    const y = ROWS >> 1;
-    players = [
-      { x: 8, y, dir: 'right', queue: [], alive: true, id: 1, trail: [] },
-      { x: COLS - 9, y, dir: 'left', queue: [], alive: true, id: 2, trail: [] },
-    ];
-    for (const p of players) { grid[p.y * COLS + p.x] = p.id; p.trail.push([p.x, p.y]); }
-    tickMs = 95; acc = 0; elapsed = 0;
-    $('round').textContent = round;
+  // ---------------- layout & render ----------------
+  let S = 50, G = 15, PAD = 12, BW = 0;
+  function resize() {
+    const size = Math.max(260, Math.min(window.innerWidth - 32, window.innerHeight - 200, 640));
+    PAD = 12; S = (size - 2 * PAD) / (N + W * 0.3); G = S * 0.3; BW = 2 * PAD + N * S + W * G;
+    const dpr = window.devicePixelRatio || 1;
+    cvs.style.width = cvs.style.height = BW + 'px';
+    cvs.width = cvs.height = Math.round(BW * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    for (const id of ['pTop', 'pBot']) $(id).style.width = BW + 'px';
+  }
+  const cx = c => PAD + c * (S + G);
+
+  function rrect(x, y, w, hh, r) { ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(x, y, w, hh, r); else ctx.rect(x, y, w, hh); }
+  function wallRect(r, c, o) {
+    return o === 'h' ? [cx(c), cx(r) + S + G * 0.18, 2 * S + G, G * 0.64] : [cx(c) + S + G * 0.18, cx(r), G * 0.64, 2 * S + G];
   }
 
-  const opposite = { up: 'down', down: 'up', left: 'right', right: 'left' };
-  function steer(p, d) {
-    if (state !== 'play' && state !== 'countdown') return;
-    const lastDir = p.queue.length ? p.queue[p.queue.length - 1] : p.dir;
-    if (d === lastDir || d === opposite[lastDir] || p.queue.length >= 2) return;
-    p.queue.push(d);
-  }
-
-  const free = (x, y) => x >= 0 && y >= 0 && x < COLS && y < ROWS && grid[y * COLS + x] === 0;
-
-  // ---------- CPU ----------
-  function floodCount(sx, sy, limit, blocked) {
-    if (!free(sx, sy)) return 0;
-    const seen = new Uint8Array(COLS * ROWS);
-    const stack = [sy * COLS + sx]; seen[stack[0]] = 1;
-    if (blocked) for (const b of blocked) seen[b] = 1;
-    let n = 0;
-    while (stack.length && n < limit) {
-      const i = stack.pop(); n++;
-      const x = i % COLS, y = (i / COLS) | 0;
-      const nb = [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]];
-      for (const [nx, ny] of nb) {
-        if (!free(nx, ny)) continue;
-        const j = ny * COLS + nx;
-        if (!seen[j]) { seen[j] = 1; stack.push(j); }
-      }
+  function draw(now) {
+    requestAnimationFrame(draw);
+    ctx.clearRect(0, 0, BW, BW);
+    rrect(0, 0, BW, BW, 14); ctx.fillStyle = '#0d1117'; ctx.fill();
+    const moves = !over && !busy && human(st.turn) ? legalMoves(st, st.turn) : [];
+    for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
+      rrect(cx(c), cx(r), S, S, S * 0.14);
+      ctx.fillStyle = r === 0 ? 'rgba(255,199,107,0.12)' : r === N - 1 ? 'rgba(95,212,255,0.12)' : 'rgba(255,255,255,0.045)';
+      ctx.fill();
     }
-    return n;
-  }
-
-  // cells I reach strictly before the opponent (Voronoi territory)
-  function territory(mx, my, ox, oy) {
-    const N = COLS * ROWS, dm = new Int16Array(N).fill(-1), dop = new Int16Array(N).fill(-1);
-    const bfs = (sx, sy, d) => {
-      const q = [sy * COLS + sx]; d[q[0]] = 0;
-      for (let h = 0; h < q.length; h++) {
-        const i = q[h], x = i % COLS, y = (i / COLS) | 0;
-        for (const [nx, ny] of [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]]) {
-          if (!free(nx, ny)) continue;
-          const j = ny * COLS + nx;
-          if (d[j] < 0) { d[j] = d[i] + 1; q.push(j); }
-        }
-      }
-    };
-    bfs(mx, my, dm); bfs(ox, oy, dop);
-    let mine = 0;
-    for (let i = 0; i < N; i++) if (dm[i] >= 0 && (dop[i] < 0 || dm[i] < dop[i])) mine++;
-    return mine;
-  }
-
-  function cpuThink(p, o) {
-    const cands = Object.keys(DIRS).filter(d => d !== opposite[p.dir]);
-    const lvl = opts.level;
-    if (lvl === 'easy' && Math.random() < 0.9) {
-      // keep going unless blocked; occasionally wander
-      const [dx, dy] = DIRS[p.dir];
-      if (free(p.x + dx, p.y + dy) && Math.random() > 0.04) return;
+    // legal move hints
+    for (const [r, c] of moves) {
+      const isHover = hover && hover.t === 'm' && hover.r === r && hover.c === c;
+      ctx.beginPath(); ctx.arc(cx(c) + S / 2, cx(r) + S / 2, S * (isHover ? 0.3 : 0.12), 0, Math.PI * 2);
+      ctx.fillStyle = COL[st.turn]; ctx.globalAlpha = isHover ? 0.35 : 0.55; ctx.fill(); ctx.globalAlpha = 1;
     }
-    const oNext = Object.values(DIRS).map(([dx, dy]) => (o.y + dy) * COLS + (o.x + dx));
-    let best = null, bestScore = -Infinity;
-    for (const d of cands) {
-      const [dx, dy] = DIRS[d], nx = p.x + dx, ny = p.y + dy;
-      if (!free(nx, ny)) continue;
-      let s;
-      if (lvl === 'easy') s = floodCount(nx, ny, 60) + Math.random() * 30;
-      else {
-        const space = floodCount(nx, ny, COLS * ROWS, lvl === 'hard' ? null : oNext);
-        s = space * 4;
-        if (lvl === 'hard') {
-          grid[ny * COLS + nx] = 9;
-          s = space * 2 + territory(nx, ny, o.x, o.y) * 3;
-          grid[ny * COLS + nx] = 0;
-        }
-        if (oNext.includes(ny * COLS + nx)) s -= lvl === 'hard' ? 40 : 200; // risky head-on cell
-        if (d === p.dir) s += 2;
-        s += Math.random() * 1.5;
-      }
-      if (s > bestScore) { bestScore = s; best = d; }
-    }
-    if (best && best !== p.dir) p.queue = [best];
-  }
-
-  // ---------- tick ----------
-  function tick() {
-    const [a, b] = players;
-    if (opts.mode === 'cpu') cpuThink(b, a);
-    const next = players.map(p => {
-      if (p.queue.length) p.dir = p.queue.shift();
-      const [dx, dy] = DIRS[p.dir];
-      return [p.x + dx, p.y + dy];
-    });
-    const dead = next.map(([x, y]) => !free(x, y));
-    if (next[0][0] === next[1][0] && next[0][1] === next[1][1]) dead[0] = dead[1] = true;
-    players.forEach((p, i) => {
-      if (dead[i]) { p.alive = false; return; }
-      [p.x, p.y] = next[i];
-      grid[p.y * COLS + p.x] = p.id;
-      p.trail.push([p.x, p.y]);
-    });
-    beep(dead[0] || dead[1] ? 0 : 180 + (elapsed / 1000) * 3, 0.025, 'square', 0.012);
-    if (dead[0] || dead[1]) endRound(dead);
-  }
-
-  function endRound(dead) {
-    state = 'over'; flash = 1;
-    beep(220, 0.6, 'sawtooth', 0.09, -180);
-    let msg, color;
-    if (dead[0] && dead[1]) { msg = '무승부'; color = 'var(--text)'; }
-    else if (dead[1]) { score[0]++; msg = `${names()[0]} 승리`; color = C1; }
-    else { score[1]++; msg = `${names()[1]} 승리`; color = C2; }
-    updateScore();
-    const matchOver = score[0] >= WIN || score[1] >= WIN;
-    setTimeout(() => {
-      if (state !== 'over') return;
-      if (matchOver) {
-        const w = score[0] > score[1] ? 0 : 1;
-        beep(523, 0.15, 'triangle', 0.1); setTimeout(() => beep(659, 0.15, 'triangle', 0.1), 150); setTimeout(() => beep(784, 0.35, 'triangle', 0.1), 300);
-        showCard(`<h2 style="color:${w ? C2 : C1}">${names()[w]} 최종 우승!</h2>
-          <p>${score[0]} : ${score[1]}</p>
-          <button class="go" id="again">다시 하기</button><br><button style="margin-top:12px" id="menu">메뉴</button>`);
-        $('again').onclick = () => startMatch();
-        $('menu').onclick = () => showMenu();
-        state = 'matchover';
-      } else {
-        showCard(`<h2 style="color:${color}">${msg}</h2><p>${score[0]} : ${score[1]} · 먼저 ${WIN}승</p>
-          <button class="go" id="next">다음 라운드</button><p style="font-size:12px">Space / Enter / 탭</p>`);
-        $('next').onclick = nextRound;
-        state = 'roundover';
-      }
-    }, 900);
-  }
-
-  function nextRound() { round++; newRound(); countdown(); }
-
-  function names() { return opts.mode === 'cpu' ? ['나', 'CPU'] : ['P1', 'P2']; }
-  function updateScore() {
-    $('sc1').textContent = score[0]; $('sc2').textContent = score[1];
-    const n = names(); $('n1').textContent = n[0]; $('n2').textContent = n[1];
-  }
-
-  let cdTimer = null, cdValue = 0;
-  function countdown() {
-    hideCard(); state = 'countdown'; cdValue = 3; beep(440, 0.12, 'triangle', 0.08);
-    clearInterval(cdTimer);
-    cdTimer = setInterval(() => {
-      cdValue--;
-      if (cdValue > 0) beep(440, 0.12, 'triangle', 0.08);
-      else { clearInterval(cdTimer); beep(880, 0.2, 'triangle', 0.1); state = 'play'; last = performance.now(); acc = 0; }
-    }, 600);
-  }
-
-  function startMatch() { score = [0, 0]; round = 1; updateScore(); newRound(); countdown(); }
-
-  // ---------- render ----------
-  function draw() {
-    if (!grid) return;
-    const W = cell * COLS, H = cell * ROWS;
-    ctx.fillStyle = '#0a0d12'; ctx.fillRect(0, 0, W, H);
-    // grid dots
-    ctx.fillStyle = 'rgba(255,255,255,0.06)';
-    for (let y = 1; y < ROWS; y++) for (let x = 1; x < COLS; x++) ctx.fillRect(x * cell - 0.5, y * cell - 0.5, 1, 1);
-    // trails
-    const g = Math.max(1, cell * 0.08);
-    for (const p of players) {
-      const col = p.id === 1 ? C1 : C2;
-      ctx.shadowColor = col; ctx.shadowBlur = cell * 0.9;
-      ctx.fillStyle = col; ctx.globalAlpha = 0.55;
-      for (let i = 0; i < p.trail.length - 1; i++) {
-        const [x, y] = p.trail[i], [x2, y2] = p.trail[i + 1];
-        // connect consecutive cells so the wall reads as one continuous line
-        const minx = Math.min(x, x2), miny = Math.min(y, y2);
-        ctx.fillRect(minx * cell + g, miny * cell + g, (Math.abs(x2 - x) + 1) * cell - 2 * g, (Math.abs(y2 - y) + 1) * cell - 2 * g);
-      }
-      ctx.globalAlpha = 1;
-      const [hx, hy] = p.trail[p.trail.length - 1];
-      ctx.fillStyle = p.alive ? '#fff' : '#ff4d5e';
-      ctx.shadowColor = p.alive ? col : '#ff4d5e'; ctx.shadowBlur = cell * 1.6;
-      ctx.fillRect(hx * cell + g * 0.5, hy * cell + g * 0.5, cell - g, cell - g);
-      if (!p.alive && flash > 0) {
-        ctx.globalAlpha = flash; ctx.strokeStyle = '#ff4d5e'; ctx.lineWidth = 2;
-        const r = cell * (1 + (1 - flash) * 4);
-        ctx.beginPath(); ctx.arc((hx + .5) * cell, (hy + .5) * cell, r, 0, Math.PI * 2); ctx.stroke();
-        ctx.globalAlpha = 1;
-      }
+    // walls
+    for (const w of st.list) {
+      const [x, y, ww, hh] = wallRect(w.r, w.c, w.o);
+      ctx.shadowColor = COL[w.p]; ctx.shadowBlur = 12;
+      rrect(x, y, ww, hh, G * 0.3); ctx.fillStyle = COL[w.p]; ctx.fill();
     }
     ctx.shadowBlur = 0;
-    if (state === 'countdown') {
-      ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fillRect(0, 0, W, H);
-      ctx.fillStyle = '#fff'; ctx.font = `800 ${cell * 8}px Inter, sans-serif`;
-      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText(cdValue, W / 2, H / 2);
-      // direction hints
-      ctx.font = `600 ${Math.max(11, cell * 1.2)}px 'Noto Sans KR', sans-serif`;
-      players.forEach(p => {
-        ctx.fillStyle = p.id === 1 ? C1 : C2;
-        ctx.fillText(names()[p.id - 1], (p.x + .5) * cell, (p.y - 2) * cell);
-      });
+    // wall preview
+    if (hover && hover.t === 'w' && canPlay()) {
+      const ok = wallOk(st, st.turn, hover.r, hover.c, hover.o);
+      const [x, y, ww, hh] = wallRect(hover.r, hover.c, hover.o);
+      rrect(x, y, ww, hh, G * 0.3);
+      ctx.fillStyle = ok ? COL[st.turn] : '#ff4d5e'; ctx.globalAlpha = ok ? 0.5 : 0.35; ctx.fill(); ctx.globalAlpha = 1;
+      if (hover.armed && ok) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.stroke(); }
+    }
+    // pawns
+    for (const p of [0, 1]) {
+      let [r, c] = st.pos[p];
+      if (anim && anim.p === p) {
+        const k = Math.min(1, (now - anim.t0) / 160), e = 1 - (1 - k) * (1 - k);
+        r = anim.from[0] + (anim.to[0] - anim.from[0]) * e; c = anim.from[1] + (anim.to[1] - anim.from[1]) * e;
+        if (k >= 1) anim = null;
+      }
+      const x = cx(c) + S / 2, y = cx(r) + S / 2;
+      ctx.shadowColor = COL[p]; ctx.shadowBlur = st.turn === p && !over ? 22 : 10;
+      ctx.beginPath(); ctx.arc(x, y, S * 0.34, 0, Math.PI * 2); ctx.fillStyle = COL[p]; ctx.fill();
+      ctx.shadowBlur = 0;
+      ctx.beginPath(); ctx.arc(x - S * 0.09, y - S * 0.1, S * 0.11, 0, Math.PI * 2); ctx.fillStyle = 'rgba(255,255,255,0.55)'; ctx.fill();
     }
   }
 
-  function loop(now) {
-    requestAnimationFrame(loop);
-    if (state === 'play') {
-      const dt = Math.min(250, now - last); last = now;
-      acc += dt; elapsed += dt;
-      tickMs = Math.max(45, 95 - elapsed / 1000 * 1.6); // speeds up over time
-      while (acc >= tickMs && state === 'play') { acc -= tickMs; tick(); }
-    }
-    if (flash > 0) flash = Math.max(0, flash - 0.02);
-    draw();
+  // ---------------- input ----------------
+  function target(ev) {
+    const rect = cvs.getBoundingClientRect();
+    const x = ev.clientX - rect.left - PAD, y = ev.clientY - rect.top - PAD, step = S + G;
+    const ci = Math.floor(x / step), ri = Math.floor(y / step), fx = x - ci * step, fy = y - ri * step;
+    if (ci < 0 || ri < 0 || ci >= N || ri >= N) return null;
+    const inX = fx < S, inY = fy < S;
+    if (inX && inY) return { t: 'm', r: ri, c: ci };
+    if (!inX && ci >= W) return null;
+    if (!inY && ri >= W) return null;
+    const clamp = n => Math.max(0, Math.min(W - 1, n));
+    if (inX) return { t: 'w', o: 'h', r: ri, c: clamp(fx < S / 2 ? ci - 1 : ci) };
+    if (inY) return { t: 'w', o: 'v', c: ci, r: clamp(fy < S / 2 ? ri - 1 : ri) };
+    // groove crossing: keep the orientation of the current preview, horizontal by default
+    return { t: 'w', o: hover && hover.t === 'w' ? hover.o : 'h', r: ri, c: ci };
   }
+  const same = (a, b) => a && b && a.t === b.t && a.r === b.r && a.c === b.c && a.o === b.o;
+  const canPlay = () => !over && !busy && human(st.turn);
+  const isLegalMove = t => legalMoves(st, st.turn).some(([r, c]) => r === t.r && c === t.c);
 
-  // ---------- UI ----------
+  cvs.addEventListener('pointermove', e => {
+    if (e.pointerType !== 'mouse' || !canPlay()) return;
+    const t = target(e);
+    hover = t && (t.t === 'w' ? (st.walls[st.turn] ? t : null) : (isLegalMove(t) ? t : null));
+  });
+  cvs.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') hover = null; });
+  cvs.addEventListener('pointerup', e => {
+    if (!canPlay()) return;
+    const t = target(e);
+    if (!t) { hover = null; return; }
+    if (t.t === 'm') { if (isLegalMove(t)) act(t); else hover = null; return; }
+    if (!st.walls[st.turn]) return;
+    // touch: first tap previews, second tap on the same spot places
+    if (e.pointerType !== 'mouse' && !(hover && hover.armed && same(hover, t))) { hover = { ...t, armed: true }; return; }
+    if (wallOk(st, st.turn, t.r, t.c, t.o)) act({ t: 'w', r: t.r, c: t.c, o: t.o });
+    else beep(110, 0.15, 'sawtooth', 0.04);
+  });
+  window.addEventListener('keydown', e => {
+    if (((e.ctrlKey || e.metaKey) && e.code === 'KeyZ') || e.code === 'KeyU') undo();
+    if (e.code === 'Escape') showMenu();
+    if (e.code === 'Enter' && !overlay.classList.contains('hide')) { const g = card.querySelector('.go'); if (g) g.click(); }
+  });
+  $('undo').onclick = undo;
+  $('restart').onclick = startGame;
+  $('menuBtn').onclick = showMenu;
+
+  // ---------------- overlay ----------------
+  const overlay = $('overlay'), card = $('card');
   function showCard(html) { card.innerHTML = html; overlay.classList.remove('hide'); }
   function hideCard() { overlay.classList.add('hide'); }
 
   function showMenu() {
-    state = 'menu';
-    const b = (group, val, label) => `<button data-g="${group}" data-v="${val}" class="${opts[group] === val ? 'on' : ''}">${label}</button>`;
+    clearTimeout(cpuTimer); busy = false;
+    const b = (g, val, label) => `<button data-g="${g}" data-v="${val}" class="${opts[g] === val ? 'on' : ''}">${label}</button>`;
+    const cpu = opts.mode === 'cpu';
     showCard(`<h1><i>Block</i><u>ade</u></h1>
-      <p>지나간 자리는 벽이 됩니다. 벽이나 꼬리에 부딪히면 패배.<br>상대를 가둬서 먼저 ${WIN}승을 거두세요.</p>
+      <p>상대보다 먼저 반대편 끝줄에 도착하면 승리!</p>
+      <ul>
+        <li>내 차례엔 <b>말을 한 칸 이동</b>하거나 <b>벽(2칸 길이)을 설치</b>합니다.</li>
+        <li>말이 마주 보면 뛰어넘을 수 있고, 뒤가 막혔으면 옆으로 비껴 갑니다.</li>
+        <li>벽은 각자 ${WALLS}개. 상대의 길을 완전히 막는 벽은 놓을 수 없어요.</li>
+        <li>칸 사이의 홈을 누르면 벽 (모바일은 한 번 눌러 미리보기, 다시 눌러 설치).</li>
+      </ul>
       <div class="label">모드</div>
       <div class="row">${b('mode', 'cpu', '1인 vs CPU')}${b('mode', 'pvp', '2인 대전')}</div>
-      <div class="label" id="lvlLabel">CPU 난이도</div>
-      <div class="row" id="lvlRow">${b('level', 'easy', '쉬움')}${b('level', 'normal', '보통')}${b('level', 'hard', '어려움')}</div>
-      <div class="keys">
-        <div><b style="color:${C1}">${opts.mode === 'cpu' ? '나' : 'P1'}</b><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>${opts.mode === 'cpu' ? ' 또는 <kbd>방향키</kbd>' : ''}<br>모바일: ${opts.mode === 'cpu' ? '화면 스와이프' : '왼쪽 절반 스와이프'}</div>
-        <div><b style="color:${C2}">${opts.mode === 'cpu' ? 'CPU' : 'P2'}</b>${opts.mode === 'cpu' ? '컴퓨터가 조종' : '<kbd>방향키</kbd><br>모바일: 오른쪽 절반 스와이프'}</div>
-      </div>
+      ${cpu ? `<div class="label">CPU 난이도</div>
+      <div class="row">${b('level', 'easy', '쉬움')}${b('level', 'normal', '보통')}${b('level', 'hard', '어려움')}</div>
+      <div class="label">선공</div>
+      <div class="row">${b('first', 'me', '내가 먼저')}${b('first', 'cpu', 'CPU 먼저')}</div>` : ''}
       <button class="go" id="go">시작</button>`);
-    $('lvlLabel').style.display = $('lvlRow').style.display = opts.mode === 'cpu' ? '' : 'none';
     card.querySelectorAll('button[data-g]').forEach(btn => btn.onclick = () => {
       opts[btn.dataset.g] = btn.dataset.v;
-      try { localStorage.setItem('blockade-opts', JSON.stringify(opts)); } catch (e) {}
+      try { localStorage.setItem('blockade-board-opts', JSON.stringify(opts)); } catch (e) {}
       showMenu();
     });
-    $('go').onclick = startMatch;
-    updateScore();
+    $('go').onclick = startGame;
   }
 
-  // keyboard
-  const K1 = { KeyW: 'up', KeyS: 'down', KeyA: 'left', KeyD: 'right' };
-  const KA = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' };
-  window.addEventListener('keydown', e => {
-    if (KA[e.code] || e.code === 'Space') e.preventDefault();
-    if (e.repeat) return;
-    if (state === 'roundover' && (e.code === 'Space' || e.code === 'Enter')) return nextRound();
-    if (state === 'matchover' && (e.code === 'Space' || e.code === 'Enter')) return startMatch();
-    if (state === 'menu' && e.code === 'Enter') return startMatch();
-    if (e.code === 'Escape' && state !== 'menu') { clearInterval(cdTimer); return showMenu(); }
-    if (!players) return;
-    if (K1[e.code]) steer(players[0], K1[e.code]);
-    if (KA[e.code]) steer(opts.mode === 'cpu' ? players[0] : players[1], KA[e.code]);
-  });
-
-  // touch swipes (multi-touch so two people can share one screen)
-  const touches = new Map();
-  window.addEventListener('touchstart', e => {
-    if (e.target.closest('button, a')) return;
-    for (const t of e.changedTouches) touches.set(t.identifier, { x: t.clientX, y: t.clientY });
-    if (state === 'roundover') nextRound();
-    else if (state === 'play' || state === 'countdown') e.preventDefault();
-  }, { passive: false });
-  window.addEventListener('touchmove', e => {
-    if (!players) return;
-    for (const t of e.changedTouches) {
-      const s = touches.get(t.identifier); if (!s) continue;
-      const dx = t.clientX - s.x, dy = t.clientY - s.y;
-      if (Math.hypot(dx, dy) < 22) continue;
-      const d = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up');
-      const who = opts.mode === 'cpu' || s.x < window.innerWidth / 2 ? players[0] : players[1];
-      steer(who, d);
-      touches.set(t.identifier, { x: t.clientX, y: t.clientY }); // allow chained swipes
-    }
-    e.preventDefault();
-  }, { passive: false });
-  window.addEventListener('touchend', e => { for (const t of e.changedTouches) touches.delete(t.identifier); });
+  function showWin(w) {
+    const meLost = opts.mode === 'cpu' && w === 1;
+    if (!meLost) { beep(523, 0.15, 'triangle', 0.1); setTimeout(() => beep(659, 0.15, 'triangle', 0.1), 150); setTimeout(() => beep(784, 0.35, 'triangle', 0.1), 300); }
+    else beep(260, 0.6, 'sawtooth', 0.07, -150);
+    showCard(`<h2 style="color:${COL[w]}">${opts.mode === 'cpu' ? (meLost ? 'CPU 승리' : '승리!') : names()[w] + ' 승리!'}</h2>
+      <p>${meLost ? '아깝네요. 다시 도전해 보세요!' : '상대보다 먼저 끝줄에 도착했어요.'}</p>
+      <button class="go" id="go">다시 하기</button><br><button style="margin-top:10px" id="toMenu">메뉴</button>`);
+    $('go').onclick = startGame; $('toMenu').onclick = showMenu;
+  }
 
   window.addEventListener('resize', resize);
-  newRound();
-  resize();
-  showMenu();
-  requestAnimationFrame(loop);
+  resize(); refresh(); showMenu();
+  requestAnimationFrame(draw);
 })();
 </script>
 </body>
