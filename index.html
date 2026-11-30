@@ -36,6 +36,15 @@
   canvas { display: block; touch-action: none; cursor: pointer; }
   #status { font-size: 13px; color: var(--muted); text-align: center; min-height: 18px; }
   #ctl { display: flex; gap: 8px; }
+  #tools { display: flex; gap: 8px; align-items: center; justify-content: center; flex-wrap: wrap; }
+  #tools button { padding: 11px 18px; font-size: 15px; font-weight: 700; min-width: 64px; }
+  #tools .seg { display: flex; border: 1px solid var(--glass-b); border-radius: 999px; padding: 3px; gap: 3px; background: rgba(255,255,255,0.04); }
+  #tools .seg button { border: none; background: transparent; padding: 9px 16px; }
+  #tools .seg button.on { background: rgba(255,255,255,0.16); color: var(--text); }
+  #tools .wallOnly { display: none; }
+  body.wallmode #tools .wallOnly { display: inline-block; }
+  #place { background: rgba(255,199,107,0.2); border-color: var(--p1); color: var(--p1); }
+  body.p2turn #place { background: rgba(95,212,255,0.2); border-color: var(--p2); color: var(--p2); }
 
   #overlay { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; padding: 16px;
     background: rgba(5,7,10,0.55); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); z-index: 5; transition: opacity .3s; }
@@ -61,6 +70,11 @@
   <div class="panel" id="pTop"><div class="who"><div class="dot"></div><span id="nTop">CPU</span></div><div class="walls" id="wTop"></div></div>
   <canvas id="c"></canvas>
   <div class="panel" id="pBot"><div class="who"><div class="dot"></div><span id="nBot">나</span></div><div class="walls" id="wBot"></div></div>
+  <div id="tools">
+    <div class="seg"><button id="mMove" class="on">● 이동</button><button id="mWall">▬ 벽</button></div>
+    <button id="rot" class="wallOnly">⟳ 회전</button>
+    <button id="place" class="wallOnly">✓ 설치</button>
+  </div>
   <div id="status"></div>
   <div id="ctl"><button id="undo">↶ 되돌리기</button><button id="restart">새 게임</button><button id="menuBtn">메뉴</button></div>
 </div>
@@ -216,6 +230,13 @@
 
   // ---------------- game flow ----------------
   let st = newState(), history = [], over = false, busy = false, hover = null, anim = null;
+  let mode = 'move', sel = null, orient = 'h';   // wall mode: sel = {r, c, o} anchor being previewed
+  function setMode(m) {
+    if (m === 'wall' && !st.walls[st.turn]) m = 'move';
+    mode = m; hover = null;
+    if (m === 'move') sel = null;
+    refresh();
+  }
   const human = p => opts.mode === 'pvp' || p === 0;
   const names = () => opts.mode === 'cpu' ? ['나', 'CPU'] : ['P1', 'P2'];
 
@@ -232,7 +253,7 @@
     apply(st, a);
     if (a.t === 'm') { anim = { p, from, to: [a.r, a.c], t0: performance.now() }; beep(520 + p * 140, 0.07, 'triangle', 0.07); }
     else beep(160, 0.12, 'square', 0.05, -60);
-    hover = null;
+    hover = null; sel = null; mode = 'move';
     const w = winner(st);
     if (w >= 0) { over = true; refresh(); setTimeout(() => showWin(w), 450); return; }
     refresh(); maybeCpu();
@@ -252,7 +273,7 @@
 
   function undo() {
     if (busy || !history.length) return;
-    st = history.pop(); over = false; hover = null; anim = null; refresh();
+    st = history.pop(); over = false; hover = null; anim = null; sel = null; mode = 'move'; refresh();
   }
 
   function refresh() {
@@ -263,8 +284,20 @@
     $('pBot').classList.toggle('turn', !over && st.turn === 0);
     $('pTop').classList.toggle('turn', !over && st.turn === 1);
     $('undo').disabled = busy || !history.length;
+    const play = canPlay();
+    document.body.classList.toggle('wallmode', play && mode === 'wall');
+    document.body.classList.toggle('p2turn', st.turn === 1);
+    $('mMove').classList.toggle('on', mode === 'move');
+    $('mWall').classList.toggle('on', mode === 'wall');
+    $('mMove').disabled = $('mWall').disabled = !play;
+    if (play && !st.walls[st.turn]) $('mWall').disabled = true;
+    const ok = sel && wallOk(st, st.turn, sel.r, sel.c, sel.o);
+    $('place').disabled = !ok;
+    $('place').textContent = !sel ? '✓ 설치' : ok ? '✓ 설치' : '✕ 불가';
     $('status').textContent = over ? '' : busy ? 'CPU가 생각 중…' :
-      `${names()[st.turn]} 차례 · 칸을 눌러 이동, 칸 사이 홈을 눌러 벽 설치` + (st.walls[st.turn] ? '' : ' (벽 없음)');
+      mode === 'wall'
+        ? (sel ? '손가락으로 끌어 위치 조정 · 같은 곳 다시 탭 = 회전 · ✓ 설치' : '판을 누르거나 끌어서 벽 위치를 고르세요')
+        : `${names()[st.turn]} 차례 · 칸을 눌러 이동, 벽은 ▬ 벽 버튼 또는 칸 사이 홈` + (st.walls[st.turn] ? '' : ' (벽 없음)');
   }
 
   // ---------------- sound ----------------
@@ -283,7 +316,7 @@
   // ---------------- layout & render ----------------
   let S = 50, G = 15, PAD = 12, BW = 0;
   function resize() {
-    const size = Math.max(260, Math.min(window.innerWidth - 32, window.innerHeight - 200, 640));
+    const size = Math.max(260, Math.min(window.innerWidth - 24, window.innerHeight - 250, 640));
     PAD = 12; S = (size - 2 * PAD) / (N + W * 0.3); G = S * 0.3; BW = 2 * PAD + N * S + W * G;
     const dpr = window.devicePixelRatio || 1;
     cvs.style.width = cvs.style.height = BW + 'px';
@@ -302,7 +335,7 @@
     requestAnimationFrame(draw);
     ctx.clearRect(0, 0, BW, BW);
     rrect(0, 0, BW, BW, 14); ctx.fillStyle = '#0d1117'; ctx.fill();
-    const moves = !over && !busy && human(st.turn) ? legalMoves(st, st.turn) : [];
+    const moves = canPlay() && mode === 'move' ? legalMoves(st, st.turn) : [];
     for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
       rrect(cx(c), cx(r), S, S, S * 0.14);
       ctx.fillStyle = r === 0 ? 'rgba(255,199,107,0.12)' : r === N - 1 ? 'rgba(95,212,255,0.12)' : 'rgba(255,255,255,0.045)';
@@ -321,13 +354,26 @@
       rrect(x, y, ww, hh, G * 0.3); ctx.fillStyle = COL[w.p]; ctx.fill();
     }
     ctx.shadowBlur = 0;
+    // wall mode: show every anchor point so it's clear where walls can go
+    if (canPlay() && mode === 'wall') {
+      ctx.fillStyle = 'rgba(255,255,255,0.22)';
+      for (let r = 0; r < W; r++) for (let c = 0; c < W; c++) {
+        ctx.beginPath(); ctx.arc(cx(c) + S + G / 2, cx(r) + S + G / 2, G * 0.22, 0, Math.PI * 2); ctx.fill();
+      }
+    }
     // wall preview
-    if (hover && hover.t === 'w' && canPlay()) {
-      const ok = wallOk(st, st.turn, hover.r, hover.c, hover.o);
-      const [x, y, ww, hh] = wallRect(hover.r, hover.c, hover.o);
+    const pv = canPlay() ? (mode === 'wall' ? sel : hover && hover.t === 'w' ? hover : null) : null;
+    if (pv) {
+      const ok = wallOk(st, st.turn, pv.r, pv.c, pv.o);
+      const [x, y, ww, hh] = wallRect(pv.r, pv.c, pv.o);
+      const pulse = mode === 'wall' ? 0.15 * Math.sin(now / 160) : 0;
       rrect(x, y, ww, hh, G * 0.3);
-      ctx.fillStyle = ok ? COL[st.turn] : '#ff4d5e'; ctx.globalAlpha = ok ? 0.5 : 0.35; ctx.fill(); ctx.globalAlpha = 1;
-      if (hover.armed && ok) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.stroke(); }
+      ctx.fillStyle = ok ? COL[st.turn] : '#ff4d5e'; ctx.globalAlpha = (ok ? 0.6 : 0.4) + pulse; ctx.fill(); ctx.globalAlpha = 1;
+      if (mode === 'wall') {
+        ctx.strokeStyle = ok ? '#fff' : '#ff4d5e'; ctx.lineWidth = 1.5; ctx.stroke();
+        ctx.beginPath(); ctx.arc(cx(pv.c) + S + G / 2, cx(pv.r) + S + G / 2, G * 0.45, 0, Math.PI * 2);
+        ctx.fillStyle = '#fff'; ctx.fill();
+      }
     }
     // pawns
     for (const p of [0, 1]) {
@@ -365,24 +411,82 @@
   const canPlay = () => !over && !busy && human(st.turn);
   const isLegalMove = t => legalMoves(st, st.turn).some(([r, c]) => r === t.r && c === t.c);
 
+  // wall mode: nearest groove crossing anywhere on the board, so the finger never has to hit a thin groove
+  function anchorAt(ev) {
+    const rect = cvs.getBoundingClientRect();
+    const x = ev.clientX - rect.left - PAD, y = ev.clientY - rect.top - PAD, step = S + G;
+    const clamp = n => Math.max(0, Math.min(W - 1, n));
+    return { r: clamp(Math.round((y - S - G / 2) / step)), c: clamp(Math.round((x - S - G / 2) / step)) };
+  }
+  const buzz = () => { try { navigator.vibrate && navigator.vibrate(8); } catch (e) {} };
+  function selectAt(ev) {
+    const a = anchorAt(ev), changed = !sel || sel.r !== a.r || sel.c !== a.c;
+    sel = { r: a.r, c: a.c, o: orient };
+    if (changed) { buzz(); refresh(); }
+  }
+  function rotate() {
+    orient = orient === 'h' ? 'v' : 'h';
+    if (sel) sel = { ...sel, o: orient };
+    buzz(); refresh();
+  }
+  function placeSel() {
+    if (!canPlay() || mode !== 'wall' || !sel) return;
+    if (wallOk(st, st.turn, sel.r, sel.c, sel.o)) act({ t: 'w', r: sel.r, c: sel.c, o: sel.o });
+    else beep(110, 0.15, 'sawtooth', 0.04);
+  }
+
+  let drag = null;   // touch drag in wall mode
+  cvs.addEventListener('pointerdown', e => {
+    if (!canPlay() || e.pointerType === 'mouse' || mode !== 'wall') return;
+    const a = anchorAt(e);
+    drag = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: false, sameSpot: !!sel && sel.r === a.r && sel.c === a.c };
+    cvs.setPointerCapture(e.pointerId);
+    if (!drag.sameSpot) selectAt(e);
+  });
   cvs.addEventListener('pointermove', e => {
-    if (e.pointerType !== 'mouse' || !canPlay()) return;
+    if (!canPlay()) return;
+    if (drag && e.pointerId === drag.id) {
+      if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 8) drag.moved = true;
+      if (drag.moved) selectAt(e);
+      return;
+    }
+    if (e.pointerType !== 'mouse') return;
+    if (mode === 'wall') { selectAt(e); return; }
     const t = target(e);
     hover = t && (t.t === 'w' ? (st.walls[st.turn] ? t : null) : (isLegalMove(t) ? t : null));
   });
   cvs.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') hover = null; });
   cvs.addEventListener('pointerup', e => {
-    if (!canPlay()) return;
+    if (!canPlay()) { drag = null; return; }
+    if (mode === 'wall') {
+      if (e.pointerType === 'mouse') { selectAt(e); placeSel(); return; }
+      if (drag && e.pointerId === drag.id) {
+        if (drag.sameSpot && !drag.moved) rotate();   // tap the selected spot again = rotate
+        drag = null;
+      }
+      return;
+    }
     const t = target(e);
     if (!t) { hover = null; return; }
     if (t.t === 'm') { if (isLegalMove(t)) act(t); else hover = null; return; }
     if (!st.walls[st.turn]) return;
-    // touch: first tap previews, second tap on the same spot places
-    if (e.pointerType !== 'mouse' && !(hover && hover.armed && same(hover, t))) { hover = { ...t, armed: true }; return; }
-    if (wallOk(st, st.turn, t.r, t.c, t.o)) act({ t: 'w', r: t.r, c: t.c, o: t.o });
-    else beep(110, 0.15, 'sawtooth', 0.04);
+    if (e.pointerType === 'mouse') {
+      if (wallOk(st, st.turn, t.r, t.c, t.o)) act({ t: 'w', r: t.r, c: t.c, o: t.o });
+      else beep(110, 0.15, 'sawtooth', 0.04);
+      return;
+    }
+    // touch on a groove in move mode: jump into wall mode with that wall selected
+    orient = t.o; mode = 'wall'; sel = { r: t.r, c: t.c, o: t.o }; buzz(); refresh();
   });
+  cvs.addEventListener('pointercancel', () => { drag = null; });
+  cvs.addEventListener('contextmenu', e => { e.preventDefault(); if (canPlay() && mode === 'wall') rotate(); });
+  $('mMove').onclick = () => setMode('move');
+  $('mWall').onclick = () => setMode('wall');
+  $('rot').onclick = rotate;
+  $('place').onclick = placeSel;
   window.addEventListener('keydown', e => {
+    if (canPlay() && e.code === 'KeyW') setMode(mode === 'wall' ? 'move' : 'wall');
+    if (canPlay() && e.code === 'KeyR') { if (mode === 'wall') rotate(); else if (hover && hover.t === 'w') { orient = hover.o === 'h' ? 'v' : 'h'; } }
     if (((e.ctrlKey || e.metaKey) && e.code === 'KeyZ') || e.code === 'KeyU') undo();
     if (e.code === 'Escape') showMenu();
     if (e.code === 'Enter' && !overlay.classList.contains('hide')) { const g = card.querySelector('.go'); if (g) g.click(); }
